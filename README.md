@@ -19,7 +19,7 @@ Zed extensions cannot add custom panels, so zpg shows a PostgreSQL table as a te
 cargo install --path crates/zpg     # puts `zpg` into ~/.cargo/bin
 ```
 
-1. In Zed: `zed: install dev extension` → pick this directory. Without `zpg` in `PATH` the extension downloads a prebuilt binary from the GitHub releases of the repository in `extension.toml`.
+1. In Zed: `zed: install dev extension` → pick this directory. Without `zpg` in `PATH` the extension downloads a prebuilt binary from the GitHub releases of the repository in `extension.toml` (Linux x86_64 and macOS on Apple silicon; build from source elsewhere).
 2. Install Zed's **SQL** extension (for `.sql` files) and set `"code_lens": "on"`.
 3. Add a task to open the catalog (`~/.config/zed/tasks.json`):
 

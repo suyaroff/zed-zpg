@@ -12,13 +12,10 @@ jobs:
     strategy:
       matrix:
         include:
+          # The platforms `src/lib.rs` downloads for.
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
-          # Pinned macOS images get removed (macos-14 broke 0.4.0); the Intel
-          # binary is cross-compiled on the arm64 runner.
-          - { target: x86_64-apple-darwin, os: macos-latest }
+          # Pinned macOS images get removed (macos-14 broke 0.4.0).
           - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-pc-windows-msvc, os: windows-latest }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -26,13 +23,8 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: cargo build --release -p zpg --target ${{ matrix.target }}
-      - name: Package (unix)
-        if: runner.os != 'Windows'
+      - name: Package
         run: tar -czf zpg-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release zpg
-      - name: Package (windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Compress-Archive -Path target/${{ matrix.target }}/release/zpg.exe -DestinationPath zpg-${{ matrix.target }}.zip
       - uses: actions/upload-artifact@v7
         with:
           name: zpg-${{ matrix.target }}

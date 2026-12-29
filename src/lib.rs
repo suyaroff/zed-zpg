@@ -13,26 +13,28 @@ fn is_file(path: &str) -> bool {
     fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
-fn target() -> Result<(&'static str, zed::DownloadedFileType, &'static str)> {
-    use zed::{Architecture as A, DownloadedFileType as F, Os};
+/// The release asset's target triple; `release.yml` builds the same ones.
+fn target() -> Result<&'static str> {
+    use zed::{Architecture as A, Os};
     Ok(match zed::current_platform() {
-        (Os::Linux, A::X8664) => ("x86_64-unknown-linux-gnu", F::GzipTar, ""),
-        (Os::Linux, A::Aarch64) => ("aarch64-unknown-linux-gnu", F::GzipTar, ""),
-        (Os::Mac, A::X8664) => ("x86_64-apple-darwin", F::GzipTar, ""),
-        (Os::Mac, A::Aarch64) => ("aarch64-apple-darwin", F::GzipTar, ""),
-        (Os::Windows, A::X8664) => ("x86_64-pc-windows-msvc", F::Zip, ".exe"),
-        (os, arch) => return Err(format!("zpg has no prebuilt binary for {os:?}/{arch:?}")),
+        (Os::Linux, A::X8664) => "x86_64-unknown-linux-gnu",
+        (Os::Mac, A::Aarch64) => "aarch64-apple-darwin",
+        (os, arch) => {
+            return Err(format!(
+                "zpg has no prebuilt binary for {os:?}/{arch:?}: build it with `cargo install` and put it on PATH"
+            ));
+        }
     })
 }
 
 /// A previously downloaded binary, used when GitHub can't be reached.
-fn any_downloaded(exe: &str) -> Option<String> {
+fn any_downloaded() -> Option<String> {
     fs::read_dir(".")
         .ok()?
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .filter(|n| n.starts_with("zpg-"))
-        .map(|dir| format!("{dir}/{BIN}{exe}"))
+        .map(|dir| format!("{dir}/{BIN}"))
         .find(|p| is_file(p))
 }
 
@@ -47,18 +49,17 @@ impl ZpgExtension {
             return Ok(path.clone());
         }
 
-        let (triple, file_type, exe) = target()?;
+        let triple = target()?;
         zed::set_language_server_installation_status(id, &LanguageServerInstallationStatus::CheckingForUpdate);
         let release = match zed::latest_github_release(
             REPO,
             zed::GithubReleaseOptions { require_assets: true, pre_release: false },
         ) {
             Ok(r) => r,
-            Err(e) => return any_downloaded(exe).ok_or(e),
+            Err(e) => return any_downloaded().ok_or(e),
         };
 
-        let ext = if exe.is_empty() { "tar.gz" } else { "zip" };
-        let asset_name = format!("{BIN}-{triple}.{ext}");
+        let asset_name = format!("{BIN}-{triple}.tar.gz");
         let asset = release
             .assets
             .iter()
@@ -66,10 +67,10 @@ impl ZpgExtension {
             .ok_or_else(|| format!("release {} has no asset {asset_name}", release.version))?;
 
         let dir = format!("{BIN}-{}", release.version);
-        let path = format!("{dir}/{BIN}{exe}");
+        let path = format!("{dir}/{BIN}");
         if !is_file(&path) {
             zed::set_language_server_installation_status(id, &LanguageServerInstallationStatus::Downloading);
-            zed::download_file(&asset.download_url, &dir, file_type)
+            zed::download_file(&asset.download_url, &dir, zed::DownloadedFileType::GzipTar)
                 .map_err(|e| format!("failed to download {asset_name}: {e}"))?;
             zed::make_file_executable(&path)?;
             for entry in fs::read_dir(".").into_iter().flatten().flatten() {

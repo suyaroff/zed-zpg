@@ -15,7 +15,7 @@ cargo install --path crates/zpg
 
 The binary lands in `~/.cargo/bin/zpg`. That folder has to be in the `PATH` Zed sees (it usually is when Zed is started from your session).
 
-Without `zpg` in `PATH`, the extension downloads a prebuilt binary from the GitHub releases (the repository is set in `extension.toml`).
+Without `zpg` in `PATH`, the extension downloads a prebuilt binary from the GitHub releases (the repository is set in `extension.toml`). Prebuilt binaries exist for Linux x86_64 and for macOS on Apple silicon (M1 and newer); on other platforms build it from source as above.
 
 ## 2. Extension
 
