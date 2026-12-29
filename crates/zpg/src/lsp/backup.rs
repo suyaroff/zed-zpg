@@ -72,15 +72,15 @@ impl Server {
 
         let dir = dir.join("backups");
         std::fs::create_dir_all(&dir)?;
-        let now = chrono::Local::now();
-        let target = dir.join(format!("{}-{}.{ext}", table.file_stem(), now.format("%Y%m%d-%H%M%S")));
+        let now = jiff::ZonedDateTime::now();
+        let target = dir.join(format!("{}-{}.{ext}", table.file_stem(), now.strftime("%Y%m%d-%H%M%S")));
         let mut file = File::create(&target)?;
         if ext == "sql" {
             write!(
                 file,
                 "-- zpg: pg_dump of {table} on {conn_name}, {}.\n\
                  -- Restore with psql (it has COPY data that ▶ can't run): psql -d <database> -f <this file>\n\n",
-                now.format("%Y-%m-%d %H:%M:%S")
+                now.strftime("%Y-%m-%d %H:%M:%S")
             )?;
         }
 

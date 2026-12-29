@@ -1,6 +1,8 @@
 //! What hover shows about a value beyond its cell text, by column type.
 
-use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, Unit};
 use serde_json::Value;
 
 /// Hover limit for a full value; the row view shows any size.
@@ -210,45 +212,42 @@ fn ago(secs: i64) -> String {
 const LOCAL_FMT: &str = "%Y-%m-%d %H:%M:%S";
 
 fn time_md(v: &str, t: &str) -> Option<String> {
-    let now = Utc::now();
+    let v = v.trim();
+    let now = Timestamp::now();
+    let zone = TimeZone::system();
     if t == "date" {
-        let d = NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").ok()?;
-        let days = (Local::now().date_naive() - d).num_days();
+        let d = Date::strptime("%Y-%m-%d", v).ok()?;
+        let days = d.until((Unit::Day, now.to_zoned_datetime(zone).date())).ok()?.get_days();
         let rel = match days {
             0 => "today".to_string(),
             1 => "yesterday".to_string(),
             -1 => "tomorrow".to_string(),
-            _ => ago(days * 86_400),
+            _ => ago(i64::from(days) * 86_400),
         };
-        return Some(format!("{} · {rel}", d.format("%A")));
+        return Some(format!("{} · {rel}", d.strftime("%A")));
     }
     if t.contains("with time zone") || t == "timestamptz" {
-        let dt = parse_tz(v.trim())?;
-        let local = dt.with_timezone(&Local);
+        // `2026-09-18 14:01:48+05`, `…:48.123+05:30`.
+        let at: Timestamp = v.parse().ok()?;
+        let local = at.to_zoned_datetime(zone);
         return Some(format!(
             "{} · {} · UTC {} · local {}",
-            local.format("%A"),
-            ago((now - dt.with_timezone(&Utc)).num_seconds()),
-            dt.with_timezone(&Utc).format(LOCAL_FMT),
-            local.format(LOCAL_FMT),
+            local.strftime("%A"),
+            ago(now.duration_since(at).as_secs()),
+            at.strftime(LOCAL_FMT),
+            local.strftime(LOCAL_FMT),
         ));
     }
-    let naive = NaiveDateTime::parse_from_str(v.trim(), "%Y-%m-%d %H:%M:%S%.f").ok()?;
-    let local = Local.from_local_datetime(&naive).single()?;
+    let naive = DateTime::strptime("%Y-%m-%d %H:%M:%S%.f", v).ok()?;
+    // Nothing for a local time that a clock change skips or repeats.
+    let local = zone.to_ambiguous_zoned_datetime(naive).unambiguous().ok()?;
+    let utc = TimeZone::UTC.to_timestamp(naive).ok()?;
     Some(format!(
         "{} · {} if it's in your time zone, {} if UTC",
-        naive.format("%A"),
-        ago((now - local.with_timezone(&Utc)).num_seconds()),
-        ago((now - naive.and_utc()).num_seconds()),
+        naive.strftime("%A"),
+        ago(now.duration_since(local.timestamp()).as_secs()),
+        ago(now.duration_since(utc).as_secs()),
     ))
-}
-
-/// `2026-09-18 14:01:48+05`, `…:48.123+05:30`.
-fn parse_tz(v: &str) -> Option<DateTime<chrono::FixedOffset>> {
-    let sign = v.rfind(['+', '-']).filter(|&p| p > 10)?;
-    let (base, off) = v.split_at(sign);
-    let off = if off.len() == 3 { format!("{off}:00") } else { off.to_string() };
-    DateTime::parse_from_str(&format!("{base}{off}"), "%Y-%m-%d %H:%M:%S%.f%:z").ok()
 }
 
 /// Integers that read as Unix time in seconds (10 digits) or milliseconds
@@ -260,12 +259,12 @@ fn epoch_md(v: &str) -> Option<String> {
         13 if (1_000_000_000_000..4_102_444_800_000).contains(&n) => n / 1000,
         _ => return None,
     };
-    let dt = DateTime::<Utc>::from_timestamp(secs, 0)?;
+    let at = Timestamp::from_second(secs).ok()?;
     Some(format!(
         "as Unix time: UTC {} · local {} · {}",
-        dt.format(LOCAL_FMT),
-        dt.with_timezone(&Local).format(LOCAL_FMT),
-        ago((Utc::now() - dt).num_seconds()),
+        at.strftime(LOCAL_FMT),
+        at.to_zoned_datetime(TimeZone::system()).strftime(LOCAL_FMT),
+        ago(Timestamp::now().duration_since(at).as_secs()),
     ))
 }
 
@@ -296,10 +295,14 @@ mod tests {
 
     #[test]
     fn times() {
-        assert!(parse_tz("2026-09-18 14:01:48+05").is_some());
-        assert!(parse_tz("2026-09-18 14:01:48.123456-03:30").is_some());
         assert!(time_md("2026-09-18 14:01:48", "timestamp(0) without time zone").unwrap().contains("if UTC"));
         assert!(time_md("2026-09-18", "date").unwrap().starts_with("Friday"));
+        let utc = |v: &str| time_md(v, "timestamp with time zone").unwrap();
+        assert!(utc("2026-09-18 14:01:48+05").contains("UTC 2026-09-18 09:01:48 · local "));
+        assert!(utc("2026-09-18 14:01:48.123456-03:30").contains("UTC 2026-09-18 17:31:48 · local "));
+        assert!(time_md("2026-09-18 14:01:48.5", "timestamp without time zone").unwrap().starts_with("Friday"));
+        assert_eq!(time_md("infinity", "date"), None);
+        assert_eq!(time_md("infinity", "timestamp with time zone"), None);
         assert!(epoch_md("1791983764").unwrap().starts_with("as Unix time: UTC 2026-10-14"));
         assert!(epoch_md("12345").is_none());
         assert!(ago(-7200).starts_with("in 2 hours"));

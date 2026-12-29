@@ -183,6 +183,9 @@ fn split_pairs(s: &str, take: &mut Take) -> Option<String> {
     Some(out.join(" "))
 }
 
+/// rustls deprecates `ring` for having no post-quantum key exchange; its
+/// replacement, `aws-lc-rs`, is a C library to build on every release target.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }

@@ -501,7 +501,7 @@ impl Server {
             .filter_map(|(op, new)| sql::undo_for_op(snap, op, new.as_ref()))
             .map(|s| sql::inline(&s))
             .collect();
-        let time = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let time = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S").to_string();
         let entry = journal::entry(&time, &snap.conn, &snap.table.to_string(), &d.summary(), &applied, &undo);
         let old = match self.doc_key(&target) {
             Some(k) => self.docs[&k].text.clone(),

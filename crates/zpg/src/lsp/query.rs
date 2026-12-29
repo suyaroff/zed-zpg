@@ -435,7 +435,7 @@ impl Server {
             Some(k) => self.docs[&k].text.clone(),
             None => std::fs::read_to_string(&target).unwrap_or_default(),
         };
-        let time = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let time = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S").to_string();
         let text = history::append(&old, &history::entry(&time, conn_name, summary, stmts), history::MAX_LEN);
         self.write_file(conn, &target, text)
     }
